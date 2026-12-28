@@ -62,6 +62,8 @@ internal interface IBuild : IWorkflowBuildDefinition,
 
                 Logger.LogInformation("Packing AOT tools for runtime {RuntimeIdentifier}", runtimeIdentifier);
 
+                // `dotnet pack` can write several packages for a RID-specific tool (the .NET 11 SDK also writes the
+                // current runtime's package when packing without a runtime), so name the package to stage each time.
                 foreach (var tool in ToolsToPack)
                     await DotnetPackAndStage(tool,
                         new()
@@ -74,18 +76,21 @@ internal interface IBuild : IWorkflowBuildDefinition,
                                     { "PublishAot", "true" },
                                 },
                             },
+                            PackageFileName = $"{tool}.{runtimeIdentifier}.{BuildVersion}.nupkg",
                         },
                         cancellationToken);
 
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 {
-                    Logger.LogInformation("Packing non-AOT tools");
+                    Logger.LogInformation("Packing top-level tool packages");
 
+                    // The top-level package points `dotnet tool install` at the RID-specific packages.
                     foreach (var tool in ToolsToPack)
                         await DotnetPackAndStage(tool,
                             new()
                             {
                                 ClearPublishDirectory = false,
+                                PackageFileName = $"{tool}.{BuildVersion}.nupkg",
                             },
                             cancellationToken);
                 }
